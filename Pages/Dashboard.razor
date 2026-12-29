@@ -1,0 +1,272 @@
+@page "/"
+@page "/dashboard"
+@using HabitDashboard.Components
+@inject HabitStorage Storage
+
+<div class="dash">
+    <div class="dash-top">
+        <div>
+            <div class="dash-date">@FormatDate(today)</div>
+            <h1 class="dash-title">Сегодня</h1>
+        </div>
+        <div class="top-actions">
+            <button class="help-btn" @onclick="() => showHelp = true" title="Подсказки">💡</button>
+            <button class="add-btn" @onclick="ShowAddForm">＋</button>
+        </div>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="add-card">
+            <input class="input" placeholder="Название привычки"
+                   @bind="newName" @bind:event="oninput" />
+            <div class="add-row">
+                <input class="input icon-input" placeholder="Иконка"
+                       @bind="newIcon" @bind:event="oninput" maxlength="2" />
+                <input type="color" class="color-input" @bind="newColor" />
+                <button class="btn-save" @onclick="AddHabit"
+                        disabled="@string.IsNullOrWhiteSpace(newName)">
+                    Сохранить
+                </button>
+                <button class="btn-cancel" @onclick="() => showAddForm = false">✕</button>
+            </div>
+        </div>
+    }
+
+    @if (habits.Count == 0)
+    {
+        <div class="empty">
+            <div class="empty-icon">🌱</div>
+            <p>Пока нет привычек.<br />Нажми «＋», чтобы добавить первую.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var habit in habits)
+        {
+            var rate7 = GetRate(habit.Id, 7);
+            var rate30 = GetRate(habit.Id, 30);
+            var streak = GetStreak(habit.Id);
+
+            <div class="habit-card" style="border-left-color: @habit.Color;">
+                <div class="habit-head">
+                    <div class="habit-info">
+                        <span class="habit-icon">@habit.Icon</span>
+                        <div>
+                            <div class="habit-name">@habit.Name</div>
+                            <div class="habit-streak">
+                                @if (streak > 0)
+                                {
+                                    <span>🔥 @streak дн.</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">нет серии</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <RingProgress Percent="@rate30" Color="@habit.Color" Size="56" />
+                </div>
+
+                <div class="habit-stats">
+                    <div class="stat-block">
+                        <span class="stat-label">7 дней</span>
+                        <span class="stat-value">@rate7%</span>
+                    </div>
+                    <div class="stat-block">
+                        <span class="stat-label">30 дней</span>
+                        <span class="stat-value">@rate30%</span>
+                    </div>
+                    <div class="stat-block">
+                        <span class="stat-label">всего</span>
+                        <span class="stat-value">@GetTotalDone(habit.Id)</span>
+                    </div>
+                </div>
+
+                @* Верхний ряд из 7 дней (без диаграмм) *@
+                <div class="week-grid">
+                    @for (int i = 6; i >= 0; i--)
+                    {
+                        var date = today.AddDays(-i);
+                        var done = IsDone(habit.Id, date);
+                        <button class="day-cell @(done ? "done" : "")"
+                                style="@(done ? $"background:{habit.Color};border-color:{habit.Color};" : "")"
+                                title="@date.ToString("dd.MM")"
+                                @onclick="() => Toggle(habit.Id, date)">
+                            <span class="day-label">@date.ToString("dd")</span>
+                        </button>
+                    }
+                </div>
+
+                @* Сетка 30 дней (3x10) *@
+                <div class="heatmap-30">
+                    @for (int i = 29; i >= 0; i--)
+                    {
+                        var date = today.AddDays(-i);
+                        var done = IsDone(habit.Id, date);
+                        <div class="heat-cell @(done ? "done" : "")"
+                             style="@(done ? $"background:{habit.Color};" : "")"
+                             title="@date.ToString("dd.MM")"
+                             @onclick="() => Toggle(habit.Id, date)">
+                        </div>
+                    }
+                </div>
+
+                <div style="display:flex; justify-content:flex-end;">
+                    <button class="delete-btn" @onclick="() => DeleteHabit(habit.Id)" title="Удалить">🗑</button>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@if (showHelp)
+{
+    <CharacterPopup Title="О приложении"
+                    Pages="@helpPages"
+                    ShowTitle="true"
+                    Editable="false"
+                    OnClose="@(() => showHelp = false)" />
+}
+
+@if (congratsMessage is not null)
+{
+    <CharacterPopup Title="Поддержка"
+                    Text="@congratsMessage"
+                    ShowTitle="true"
+                    Editable="false"
+                    OnClose="@(() => congratsMessage = null)" />
+}
+
+@code {
+    private List<Habit> habits = new();
+    private List<HabitEntry> entries = new();
+    private readonly DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+
+    private bool showAddForm = false;
+    private bool showHelp = false;
+    private string newName = "";
+    private string newIcon = "✅";
+    private string newColor = "#22c55e";
+
+    private string? congratsMessage = null;
+    private HashSet<string> shownMilestones = new();
+
+    private List<string> helpPages = new()
+    {
+        "Привет, я Дамир! 👋\n\nОбъясню, как работает данное приложение. Оно создано для отслеживания ваших ежедневных дел и привычек. С помощью Habit tracking можно проследить, как часто вы выполняете какое-либо действие по 100-балльной шкале, и не забыли ли вы выполнить его сегодня.\n\nЭто первая карточка — дальше расскажу, что значат элементы на экране.",
+        "Как пользоваться\n\nНа главном экране вы видите кнопку «+». Нажмите на неё и создайте своё действие, которое будете выполнять. Перед вами появится таблица.\n\nЧто всё значит:\n1. 7 дней и проценты под ними — как часто вы выполняли действие (привычку) за последние 7 дней. Например, 3 выполненных дня из 7 — это 43%.\n2. 30 дней (правее) — аналогично, но за последние 30 дней.\n3. Всего — общее количество выполненных дней.\n4. Круговая диаграмма в правом верхнем углу — частота выполнения по 100-балльной шкале, но только за 30 дней.\n5. Ряд из 7 клеток с датами — быстрая отметка за последнюю неделю.\n6. Календарь внизу — сетка за последние 30 дней. Нажимайте на клетки, чтобы отмечать выполненные дни."
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+        shownMilestones = await Storage.GetShownMilestonesAsync();
+    }
+
+    private async Task Load()
+    {
+        habits = await Storage.GetHabitsAsync();
+        entries = await Storage.GetEntriesAsync();
+    }
+
+    private bool IsDone(Guid habitId, DateOnly date)
+        => entries.Any(e => e.HabitId == habitId && e.Date == date && e.Done);
+
+    // Серия подряд идущих дней от сегодня вглубь, без верхнего ограничения
+    private int GetStreak(Guid habitId)
+    {
+        int streak = 0;
+        var d = today;
+        while (IsDone(habitId, d))
+        {
+            streak++;
+            d = d.AddDays(-1);
+        }
+        return streak;
+    }
+
+    private double GetRate(Guid habitId, int days)
+    {
+        int doneCount = 0;
+        for (int i = 0; i < days; i++)
+            if (IsDone(habitId, today.AddDays(-i))) doneCount++;
+        return Math.Round(100.0 * doneCount / days, 0);
+    }
+
+    private int GetTotalDone(Guid habitId)
+        => entries.Count(e => e.HabitId == habitId && e.Done);
+
+    private void ShowAddForm()
+    {
+        showAddForm = true;
+        newName = "";
+        newIcon = "✅";
+        newColor = "#22c55e";
+    }
+
+    private async Task AddHabit()
+    {
+        if (string.IsNullOrWhiteSpace(newName)) return;
+        habits.Add(new Habit
+        {
+            Name = newName.Trim(),
+            Icon = string.IsNullOrWhiteSpace(newIcon) ? "✅" : newIcon.Trim(),
+            Color = newColor
+        });
+        await Storage.SaveHabitsAsync(habits);
+        showAddForm = false;
+        await Load();
+    }
+
+    private async Task DeleteHabit(Guid id)
+    {
+        habits.RemoveAll(h => h.Id == id);
+        entries.RemoveAll(e => e.HabitId == id);
+        await Storage.SaveHabitsAsync(habits);
+        await Storage.SaveEntriesAsync(entries);
+    }
+
+    private async Task Toggle(Guid habitId, DateOnly date)
+    {
+        await Storage.ToggleAsync(habitId, date);
+        await Load();
+        await CheckCongrats(habitId);
+    }
+
+    // Вызывается при каждом изменении. Гарантированно показывает поддержку на 3 / 7 / 30,
+    // если рубеж ещё не был показан (хранится в localStorage)
+    private async Task CheckCongrats(Guid habitId)
+    {
+        var streak = GetStreak(habitId);
+
+        if (streak >= 30 && !shownMilestones.Contains($"{habitId}:30"))
+        {
+            congratsMessage = "ЕМАЕ ты до отсюда дошел/дошла, это как? Не знаю что сказать, уважуха, это реально сильно, обнял, поднял, поцеловал, давай пока";
+            shownMilestones.Add($"{habitId}:30");
+            await Storage.SaveShownMilestonesAsync(shownMilestones);
+        }
+        else if (streak >= 7 && !shownMilestones.Contains($"{habitId}:7"))
+        {
+            congratsMessage = "Удивляешь! Вообще не верил, респект, уважение, держи серию дальше";
+            shownMilestones.Add($"{habitId}:7");
+            await Storage.SaveShownMilestonesAsync(shownMilestones);
+        }
+        else if (streak >= 3 && !shownMilestones.Contains($"{habitId}:3"))
+        {
+            congratsMessage = "Хорошее начало, молодец, продолжай дальше";
+            shownMilestones.Add($"{habitId}:3");
+            await Storage.SaveShownMilestonesAsync(shownMilestones);
+        }
+    }
+
+    private static string FormatDate(DateOnly d)
+    {
+        string[] months = {
+            "января","февраля","марта","апреля","мая","июня",
+            "июля","августа","сентября","октября","ноября","декабря"
+        };
+        return $"{d.Day} {months[d.Month - 1]}";
+    }
+}

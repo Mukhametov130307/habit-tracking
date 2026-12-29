@@ -1,0 +1,64 @@
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="character-modal" @onclick:stopPropagation="true">
+        <div class="speech-cloud">
+            @if (ShowTitle)
+            {
+                <div class="cloud-title">@Title</div>
+            }
+
+            @if (Pages.Count > 0)
+            {
+                <div class="cloud-text" style="white-space: pre-line;">@Pages[currentPage]</div>
+                <div class="cloud-nav">
+                    @if (currentPage > 0)
+                    {
+                        <button class="btn-cancel" @onclick="Prev">Назад</button>
+                    }
+                    @if (currentPage < Pages.Count - 1)
+                    {
+                        <button class="btn-save" @onclick="Next">Далее</button>
+                    }
+                    else
+                    {
+                        <button class="btn-save" @onclick="OnClose">Понятно</button>
+                    }
+                </div>
+            }
+            else if (Editable)
+            {
+                <textarea class="cloud-textarea" @bind="localText" @bind:event="oninput" rows="5"></textarea>
+                <button class="btn-save" style="width:100%;" @onclick="Save">Сохранить</button>
+            }
+            else
+            {
+                <div class="cloud-text" style="white-space: pre-line;">@Text</div>
+            }
+        </div>
+
+        <img src="avatar-full.png" alt="Персонаж"
+             style="width:170px; max-height:420px; height:auto; object-fit:contain; flex-shrink:0; margin-bottom:-6px;" />
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public bool ShowTitle { get; set; } = false;
+    [Parameter] public bool Editable { get; set; } = false;
+    [Parameter] public List<string> Pages { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnSave { get; set; }
+
+    private string localText = "";
+    private int currentPage = 0;
+
+    protected override void OnParametersSet()
+    {
+        localText = Text;
+        currentPage = 0;
+    }
+
+    private void Next() { if (currentPage < Pages.Count - 1) currentPage++; }
+    private void Prev() { if (currentPage > 0) currentPage--; }
+    private async Task Save() => await OnSave.InvokeAsync(localText);
+}

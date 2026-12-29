@@ -1,0 +1,32 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
+
+<div class="app-shell" data-theme="@theme">
+    <header class="app-header">
+        <img src="logo.png" alt="Logo" style="width:24px; height:24px; border-radius:6px; object-fit:cover; margin-right:8px; flex-shrink:0;" />
+        <span class="app-title">Habit tracking</span>
+        <button class="theme-toggle" @onclick="ToggleTheme" title="Сменить тему">
+            @(theme == "dark" ? "☀️" : "🌙")
+        </button>
+    </header>
+
+    <main class="app-main">
+        @Body
+    </main>
+</div>
+
+@code {
+    private string theme = "light";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var saved = await JS.InvokeAsync<string?>("localStorage.getItem", "habit_theme");
+        if (!string.IsNullOrEmpty(saved)) theme = saved;
+    }
+
+    private async Task ToggleTheme()
+    {
+        theme = theme == "light" ? "dark" : "light";
+        await JS.InvokeVoidAsync("localStorage.setItem", "habit_theme", theme);
+    }
+}

@@ -1,0 +1,57 @@
+@page "/test"
+@inject HabitStorage Storage
+
+<h3>Проверка хранилища</h3>
+
+<button class="btn btn-primary" @onclick="AddHabit">Добавить привычку</button>
+<button class="btn btn-secondary" @onclick="ToggleToday" disabled="@(habits.Count == 0)">
+    Отметить первую за сегодня
+</button>
+<button class="btn btn-outline-info" @onclick="Load">Обновить</button>
+
+@if (habits.Count == 0)
+{
+    <p>Пока пусто. Нажми «Добавить привычку».</p>
+}
+else
+{
+    <ul>
+        @foreach (var h in habits)
+        {
+            <li>
+                @h.Icon @h.Name — сегодня:
+                @(doneMap.TryGetValue(h.Id, out var done) && done ? "✅" : "⬜")
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private List<Habit> habits = new();
+    private Dictionary<Guid, bool> doneMap = new();
+    private readonly DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        habits = await Storage.GetHabitsAsync();
+        doneMap.Clear();
+        foreach (var h in habits)
+            doneMap[h.Id] = await Storage.IsDoneAsync(h.Id, today);
+    }
+
+    private async Task AddHabit()
+    {
+        habits.Add(new Habit { Name = $"Привычка {habits.Count + 1}", Icon = "📚" });
+        await Storage.SaveHabitsAsync(habits);
+        await Load();
+    }
+
+    private async Task ToggleToday()
+    {
+        if (habits.Count == 0) return;
+        await Storage.ToggleAsync(habits[0].Id, today);
+        await Load();
+    }
+}

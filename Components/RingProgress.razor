@@ -1,0 +1,25 @@
+<svg class="ring" viewBox="0 0 100 100" width="@Size" height="@Size">
+	<circle cx="50" cy="50" r="42"
+            fill="none" stroke="var(--ring-bg, #e2e8f0)" stroke-width="10" />
+	<circle cx="50" cy="50" r="42"
+            fill="none" stroke="@Color" stroke-width="10"
+            stroke-linecap="round"
+            stroke-dasharray="@Circumference"
+            stroke-dashoffset="@DashOffset"
+            transform="rotate(-90 50 50)"
+            style="transition: stroke-dashoffset 0.5s ease;" />
+	<text x="50" y="55" text-anchor="middle"
+          font-size="20" font-weight="700" fill="var(--text-main, #0f172a)">
+		@((int)Math.Round(Percent))%
+	</text>
+</svg>
+
+@code {
+[Parameter] public double Percent { get; set; }
+[Parameter] public string Color { get; set; } = "#22c55e";
+[Parameter] public int Size { get; set; } = 64;
+
+private const double Radius = 42;
+private double Circumference => 2 * Math.PI * Radius;
+private double DashOffset => Circumference * (1 - Percent / 100.0);
+}
